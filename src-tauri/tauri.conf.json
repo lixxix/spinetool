@@ -37,7 +37,7 @@
       },
       "shell": {
         "all": false,
-        "open": true,
+        "open": "^((mailto:\\w+)|(tel:\\w+)|(https?://[\\w.-]+)|(file://.+)|([a-zA-Z]:.+))$",
         "sidecar": true,
         "scope":[]
       },

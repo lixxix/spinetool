@@ -24,14 +24,26 @@ import { Button } from "./ui/button";
 import { Card } from "./ui/card";
 import { Input } from "./ui/input";
 
+import {
+  ReqRestoreCancel,
+  ReqRestoreEnd,
+  ReqRestoreStart,
+} from "@/lib/request";
 import { LoadingContext } from "./unit/loading_provider";
 
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuTrigger,
+} from "@/components/ui/context-menu";
 import {
   Tooltip,
   TooltipContent,
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { shell } from "@tauri-apps/api";
 
 function RestoreView() {
   const restore_dir = useAppSelector(
@@ -59,7 +71,7 @@ function RestoreView() {
       listen("restore_finish", (event: any) => {
         if (taskid == event.payload) {
           dispatch(set_restore_taskid(0));
-        
+          ReqRestoreEnd(restore_files.length);
           setStoping(false);
         }
         console.log("export finished", event, taskid);
@@ -110,7 +122,7 @@ function RestoreView() {
         let restore_file = (await invoke("get_restore_files", {
           dir: select,
         })) as RestoreDetail[];
-        // console.log("restore file: ", restore_file);
+       
         setNeedTidy(false);
         for (let i = 0; i < restore_file.length; i++) {
           if (restore_file[i].tidy_dir) {
@@ -133,7 +145,7 @@ function RestoreView() {
         let taskid: number = await invoke("start_restore_spine", {
           spines: restore_files,
         });
-     
+        ReqRestoreStart(restore_files.length);
         dispatch(set_restore_taskid(taskid));
       } catch (err) {
         toast(err as string);
@@ -141,7 +153,7 @@ function RestoreView() {
     } else {
       try {
         await invoke("stop_restore_spine", { taskid: taskid });
-      
+        ReqRestoreCancel(restore_files.length);
         setStoping(true);
       } catch (err) {
         toast(err as string);
@@ -189,57 +201,6 @@ function RestoreView() {
     }
   }
 
-  // function OpenSubWindow(): Promise<void> {
-  //   return new Promise<void>((resolve, _) => {
-  //     const webview = new WebviewWindow("spineview", {
-  //       url: "/spineview",
-  //       title: "动画展示",
-  //       center: true,
-  //       minWidth: 800,
-  //       minHeight: 600,
-  //       decorations: true,
-  //     });
-
-  //     webview.once("tauri://created", function () {
-  //       console.log("新窗口启动");
-  //       setTimeout(() => {
-  //         resolve();
-  //       }, 1000);
-  //     });
-  //   });
-  // }
-
-  // const { setSpineFile, setShowSpine } = useContext(DialogSpineContext);
-  // async function OnCheckAnimation(spine_file: RestoreDetail) {
-  // 先将文件拷贝到对应的位置，然后传递相对的文件路径。
-  // try {
-  //   let fileData: string = await invoke("copy_tmp_file", {
-  //     details: spine_file,
-  //   });
-  //   console.log("File data:", fileData);
-
-  //   let windows = await getAll();
-  //   let exists = false;
-
-  //   windows.forEach((label) => {
-  //     if (label.label == "spineview") exists = true;
-  //   });
-
-  //   if (!exists) {
-  //     console.log("opening spine");
-  //     await OpenSubWindow();
-  //     console.log("opened spine");
-  //   }
-  //   emit("child-window-event", { data: fileData });
-  //   let name = spine_file.atlas.split("\\").pop() as string;
-  //   dispatch(set_animation_version({ name, version: spine_file.version }));
-  // } catch (err) {
-  //   toast.error(err as string, {
-  //     description: "请先启动web服务",
-  //   });
-  // }
-  // }
-
   return (
     <>
       <div className="flex flex-col gap-2 text-sm">
@@ -269,7 +230,6 @@ function RestoreView() {
           <Table>
             <TableHeader>
               <TableRow>
-                {/* <TableHead className="text-center w-[40px]">查看</TableHead> */}
                 <TableHead>纹理路径</TableHead>
                 <TableHead className="text-center w-[60px]">还原比例</TableHead>
                 <TableHead className="text-center w-[60px]">版本</TableHead>
@@ -279,40 +239,70 @@ function RestoreView() {
             </TableHeader>
             <TableBody>
               {restore_files.map((data) => (
-                <TableRow
-                  key={data.atlas}
-                  id={data.id.toString()}
-                  // className={preview == data.atlas ? "bg-blue-200 hover:bg-blue-300" : ""}
-                >
-                  <TableCell className="font-medium">
-                    <TooltipProvider delayDuration={100}>
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <div>
-                            {data.atlas.length < 40
-                              ? data.atlas
-                              : "..." +
-                                data.atlas.slice(
-                                  data.atlas.length - 37,
-                                  data.atlas.length
-                                )}
-                          </div>
-                        </TooltipTrigger>
-                        <TooltipContent>
-                          <p>{data.atlas}</p>
-                        </TooltipContent>
-                      </Tooltip>
-                    </TooltipProvider>
-                  </TableCell>
-                  <TableCell className="text-center">{data.scale}</TableCell>
-                  <TableCell className="text-center">{data.version}</TableCell>
-                  <TableCell className="text-center">
-                    <div className="w-[200px] overflow-hidden">{data.desc}</div>
-                  </TableCell>
-                  <TableCell className="text-center">
-                    {data.tidy_dir ? "可以" : "无需"}
-                  </TableCell>
-                </TableRow>
+                <ContextMenu key={data.atlas}>
+                  <ContextMenuTrigger asChild>
+                    <TableRow
+                      id={data.id.toString()}
+                    >
+                      <TableCell className="font-medium">
+                        <TooltipProvider delayDuration={100}>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <div>
+                                {data.atlas.length < 40
+                                  ? data.atlas
+                                  : "..." +
+                                    data.atlas.slice(
+                                      data.atlas.length - 37,
+                                      data.atlas.length
+                                    )}
+                              </div>
+                            </TooltipTrigger>
+                            <TooltipContent>
+                              <p>{data.atlas}</p>
+                            </TooltipContent>
+                          </Tooltip>
+                        </TooltipProvider>
+                      </TableCell>
+                      <TableCell className="text-center">{data.scale}</TableCell>
+                      <TableCell className="text-center">{data.version}</TableCell>
+                      <TableCell className="text-center">
+                        <div className="w-[200px] overflow-hidden">{data.desc}</div>
+                      </TableCell>
+                      <TableCell className="text-center">
+                        {data.tidy_dir ? "可以" : "无需"}
+                      </TableCell>
+                    </TableRow>
+                  </ContextMenuTrigger>
+                  <ContextMenuContent>
+                    <ContextMenuItem
+                      onClick={async () => {
+                        try {
+                          const dirPath = data.atlas.substring(0, data.atlas.lastIndexOf('\\'));
+                          console.log(dirPath)
+                          await shell.open(dirPath);
+                        } catch (err) {
+                          toast("无法打开目录: " + (err as string));
+                        }
+                      }}
+                    >
+                      打开所在目录
+                    </ContextMenuItem>
+                     <ContextMenuItem
+                      onClick={async () => {
+                        try {
+                          const dirPath = data.atlas.replace(".atlas", ".spine");
+                          console.log(dirPath)
+                          await shell.open(dirPath);
+                        } catch (err) {
+                          toast("无法打开文件: " + (err as string));
+                        }
+                      }}
+                    >
+                      打开Spine文件
+                    </ContextMenuItem>
+                  </ContextMenuContent>
+                </ContextMenu>
               ))}
             </TableBody>
           </Table>

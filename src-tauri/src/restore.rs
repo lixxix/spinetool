@@ -79,7 +79,7 @@ async fn exec_spine_scale(version: &str, atlas: &str, data: &str) -> Result<Stri
         if (21..=41).contains(&test_value) {
             format!("scaler{}{}", parts[0], parts[1])
         } else if test_value >= 42 {
-            return Ok("1.0".to_string());
+            return extract_scale_from_atlas(atlas);
         } else {
             return Err("不支持的版本".to_string());
         }
@@ -101,6 +101,22 @@ async fn exec_spine_scale(version: &str, atlas: &str, data: &str) -> Result<Stri
         }
         Err(e) => return Err(format!("无法启动sidecar: {}", e)),
     }
+    Ok("1.0".to_string())
+}
+
+fn extract_scale_from_atlas(atlas_path: &str) -> Result<String, String> {
+    let content = fs::read_to_string(atlas_path)
+        .map_err(|e| format!("无法读取atlas文件: {}", e))?;
+    
+    for line in content.lines() {
+        if line.starts_with("scale:") {
+            let scale_value = line.strip_prefix("scale:").unwrap_or("").trim();
+            if !scale_value.is_empty() {
+                return Ok(scale_value.to_string());
+            }
+        }
+    }
+    
     Ok("1.0".to_string())
 }
 
